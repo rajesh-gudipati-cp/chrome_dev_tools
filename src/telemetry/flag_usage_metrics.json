@@ -397,5 +397,9 @@
   {
     "name": "javascript_evaluation",
     "flagType": "boolean"
+  },
+  {
+    "name": "filesystem_root_present",
+    "flagType": "boolean"
   }
 ]
