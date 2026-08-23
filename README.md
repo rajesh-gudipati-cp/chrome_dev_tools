@@ -812,7 +812,7 @@ The Chrome DevTools MCP server supports the following configuration option:
 - **`--filesystemRoot`/ `--filesystem-root`, `--workspace`**
   A directory that filesystem tools are allowed to access. May be specified more than once. The OS temp directory is always allowed.
   - **Type:** array
-  - **Default:** `false`
+  - **Default:** `OS temp directory`
 
 <!-- END AUTO GENERATED OPTIONS -->
 

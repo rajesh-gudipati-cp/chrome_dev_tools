@@ -73,7 +73,9 @@ export async function createMcpServer(
     return {};
   });
 
-  const configuredRoots = (serverArgs.filesystemRoot ?? []).map(root => {
+  const configuredRoots = (
+    serverArgs.allowUnrestrictedPaths ? [] : (serverArgs.filesystemRoot ?? [])
+  ).map(root => {
     const rootPath = path.resolve(String(root));
     return {
       uri: pathToFileURL(rootPath).href,
