@@ -6,6 +6,7 @@
 
 import type {YargsOptions} from '../third_party/index.js';
 import {yargs, hideBin} from '../third_party/index.js';
+import os from 'node:os';
 
 export const mcpOptions = {
   autoConnect: {
@@ -374,15 +375,94 @@ export const mcpOptions = {
   allowUnrestrictedPaths: {
     type: 'boolean',
     default: false,
+    deprecated: 'Use --workspace=/ instead.',
     describe:
       'If set, disables the default path restriction that applies when the MCP client does not negotiate ' +
       'the roots capability. By default, file-writing tools are restricted to the OS temp directory when ' +
       'no roots are configured. Use this only when connecting a trusted local client that does not implement ' +
       'MCP roots and requires access to paths outside the temp directory.',
   },
+  filesystemRoot: {
+    type: 'array',
+    alias: 'workspace',
+    default: [os.tmpdir()],
+    defaultDescription: 'OS temp directory',
+    describe:
+      'A directory that filesystem tools are allowed to access. May be specified more than once. ' +
+      'The OS temp directory is always allowed.',
+  },
 } satisfies Record<string, YargsOptions>;
 
 export type ParsedArguments = ReturnType<typeof parseArguments>;
+
+const FILESYSTEM_ROOT_FLAGS = [
+  '--filesystem-root',
+  '--filesystemRoot',
+  '--workspace',
+] as const;
+
+const UNRESTRICTED_PATHS_FLAGS = [
+  '--allow-unrestricted-paths',
+  '--allowUnrestrictedPaths',
+] as const;
+
+export interface FilesystemAccessFlags {
+  allowUnrestrictedPaths?: unknown;
+  filesystemRoot?: unknown;
+}
+
+function hasExplicitArg(
+  argv: readonly string[],
+  names: readonly string[],
+): boolean {
+  return argv.some(arg =>
+    names.some(name => arg === name || arg.startsWith(`${name}=`)),
+  );
+}
+
+/**
+ * CLI defaults `--allow-unrestricted-paths` to true. An explicit `--workspace`
+ * / `--filesystem-root` should restrict access to those directories instead of
+ * conflicting with that default. Passing both flags explicitly is still an
+ * error.
+ */
+export function applyFilesystemRootOverrides(
+  args: FilesystemAccessFlags,
+  argv: readonly string[],
+): void {
+  const hasExplicitRoot = hasExplicitArg(argv, FILESYSTEM_ROOT_FLAGS);
+  const hasExplicitUnrestricted = hasExplicitArg(
+    argv,
+    UNRESTRICTED_PATHS_FLAGS,
+  );
+
+  if (hasExplicitRoot && !hasExplicitUnrestricted) {
+    args.allowUnrestrictedPaths = false;
+  }
+}
+
+export function checkFilesystemRootConflict(
+  allowUnrestrictedPaths: unknown,
+  argv: readonly string[],
+): boolean {
+  const hasExplicitFilesystemRoot = hasExplicitArg(argv, FILESYSTEM_ROOT_FLAGS);
+  const hasExplicitUnrestricted = hasExplicitArg(
+    argv,
+    UNRESTRICTED_PATHS_FLAGS,
+  );
+
+  if (
+    allowUnrestrictedPaths === true &&
+    hasExplicitFilesystemRoot &&
+    hasExplicitUnrestricted
+  ) {
+    throw new Error(
+      'Arguments filesystemRoot and allowUnrestrictedPaths are mutually exclusive',
+    );
+  }
+
+  return true;
+}
 
 export function getMcpOptionsForViaCli(): typeof mcpOptions {
   if (!('default' in mcpOptions.headless)) {
@@ -450,8 +530,15 @@ export function parser(
       'strip-dashed': true,
     })
     .options(options)
+    .check(args => {
+      return checkFilesystemRootConflict(
+        args.allowUnrestrictedPaths,
+        hideBin(argv),
+      );
+    })
     .showHelpOnFail(false, 'Specify --help for available options')
     .middleware(args => {
+      applyFilesystemRootOverrides(args, hideBin(argv));
       // We can't set default in the options else
       // Yargs will complain
       if (

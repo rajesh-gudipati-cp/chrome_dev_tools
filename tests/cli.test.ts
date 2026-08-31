@@ -5,6 +5,7 @@
  */
 
 import assert from 'node:assert';
+import os from 'node:os';
 import {describe, it} from 'node:test';
 
 import {parser} from '../src/config/mcp-options.js';
@@ -28,6 +29,7 @@ describe('cli args parsing', () => {
     javascriptEvaluation: true,
     redactNetworkHeaders: false,
     allowUnrestrictedPaths: false,
+    filesystemRoot: [os.tmpdir()],
     memoryDebugging: false,
     experimentalStructuredContent: false,
     pageIdRouting: true,
@@ -148,6 +150,44 @@ describe('cli args parsing', () => {
       channel: 'stable',
       chromeArg: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
+  });
+
+  it('parses filesystem roots', async () => {
+    const args = parseArguments([
+      '--filesystem-root=/tmp/one',
+      '--filesystem-root=/tmp/two',
+    ]);
+    assert.deepStrictEqual(args.filesystemRoot, ['/tmp/one', '/tmp/two']);
+  });
+
+  it('parses workspace as an alias for filesystem roots', async () => {
+    const args = parseArguments([
+      '--workspace=/tmp/one',
+      '--workspace=/tmp/two',
+    ]);
+    assert.deepStrictEqual(args.filesystemRoot, ['/tmp/one', '/tmp/two']);
+  });
+
+  it('rejects filesystem roots with unrestricted paths', async () => {
+    assert.throws(() => {
+      parseArguments(['--workspace=/', '--allow-unrestricted-paths']);
+    }, /filesystemRoot and allowUnrestrictedPaths are mutually exclusive/);
+  });
+
+  it('still accepts unrestricted paths without an explicit root', async () => {
+    const args = parseArguments(['--allow-unrestricted-paths']);
+    assert.strictEqual(args.allowUnrestrictedPaths, true);
+  });
+
+  it('lets an explicit workspace override the CLI unrestricted default', async () => {
+    const args = parseArguments(['--viaCli', '--workspace=/tmp/one']);
+    assert.strictEqual(args.allowUnrestrictedPaths, false);
+    assert.deepStrictEqual(args.filesystemRoot, ['/tmp/one']);
+  });
+
+  it('keeps the CLI unrestricted default when no workspace is set', async () => {
+    const args = parseArguments(['--viaCli']);
+    assert.strictEqual(args.allowUnrestrictedPaths, true);
   });
 
   it('parses ignore chrome args', async () => {
